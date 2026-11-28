@@ -2,6 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
+import { Picker } from '@/components/picker';
+import { choices } from '@/lib/picker-options';
+import { contactError, gstinError, requiredText } from '@/lib/form-validation';
+
+const units = choices(['Bags', 'Kilograms', 'Grams', 'Pieces', 'Liters', 'Boxes', 'Meters']);
 
 type Product = { id: number; name: string; brand: string; unit: string; packageDetails: string };
 type Supplier = { id: number; name: string; phone: string; gstin: string | null; location: string | null };
@@ -40,6 +45,10 @@ export function Catalog() {
     setFeedback('');
     try {
       const values = Object.fromEntries(new FormData(form));
+      const get = (name: string) => String(values[name] ?? '');
+      const invalid = requiredText(get('name'), tab === 'products' ? 'Product name' : 'Supplier company name') ||
+        (tab === 'products' ? requiredText(get('brand'), 'Brand') : contactError(get('phone')) || gstinError(get('gstin')));
+      if (invalid) throw new Error(invalid);
       if (tab === 'products') {
         const product = await api<Product>(tab, 'POST', values);
         setProducts((current) => [...current, product]);
@@ -76,11 +85,11 @@ export function Catalog() {
           <label>{isProduct ? 'Product name' : 'Supplier company name'} <input name="name" required maxLength={isProduct ? 120 : 160} /></label>
           {isProduct ? <>
             <label>Brand <input name="brand" required maxLength={120} /></label>
-            <label>Unit <select name="unit">{['Bags', 'Kilograms', 'Grams', 'Pieces', 'Liters', 'Boxes', 'Meters'].map((unit) => <option key={unit}>{unit}</option>)}</select></label>
+            <Picker label="Unit" name="unit" options={units} />
             <label>Package details <input name="packageDetails" maxLength={160} /></label>
           </> : <>
-            <label>Phone <input name="phone" type="tel" required maxLength={40} /></label>
-            <label>GSTIN / Tax ID <input name="gstin" maxLength={40} /></label>
+            <label>Phone <input name="phone" type="tel" required maxLength={30} /></label>
+            <label>GSTIN <input name="gstin" maxLength={30} autoCapitalize="characters" placeholder="Optional, 15 characters" /></label>
             <label>City / Address <input name="location" maxLength={240} /></label>
           </>}
           {error && <p className="error" role="alert">{error}</p>}

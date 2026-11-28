@@ -2,11 +2,16 @@
 
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
+import { StoreLogo } from '@/components/store-logo';
 
 type Step = 'login' | 'request' | 'reset';
+export type WorkspaceSession = { email: string; role: 'ADMIN' | 'STAFF' };
 
-export function AdminAccess({ onLogin }: { onLogin: (email: string) => void }) {
-  const [step, setStep] = useState<Step>('login');
+export function AdminAccess({ onLogin, notice, recovery, onReset, onCancel, adminOnly }: {
+  onLogin?: (session: WorkspaceSession) => void; notice?: string;
+  recovery?: boolean; onReset?: () => void; onCancel?: () => void; adminOnly?: boolean;
+}) {
+  const [step, setStep] = useState<Step>(recovery ? 'request' : 'login');
   const [email, setEmail] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -21,8 +26,8 @@ export function AdminAccess({ onLogin }: { onLogin: (email: string) => void }) {
     try {
       const identity = { email: email.trim() };
       if (step === 'login') {
-        const current = await api<{ email: string }>('auth/login', 'POST', { ...identity, password: values.get('password') });
-        onLogin(current.email);
+        const current = await api<WorkspaceSession>('auth/login', 'POST', { ...identity, password: values.get('password') });
+        onLogin?.(current);
       } else if (step === 'request') {
         await api('auth/forgot-password', 'POST', identity);
         setStep('reset');
@@ -32,6 +37,7 @@ export function AdminAccess({ onLogin }: { onLogin: (email: string) => void }) {
         await api('auth/reset-password', 'POST', {
           ...identity, code: values.get('code'), password: values.get('password'),
         });
+        if (onReset) { onReset(); return; }
         setStep('login');
         setFeedback('Password updated. Sign in with your new password.');
       }
@@ -48,15 +54,14 @@ export function AdminAccess({ onLogin }: { onLogin: (email: string) => void }) {
     setFeedback('');
   }
 
-  const heading = step === 'login' ? 'Admin sign in' : step === 'request' ? 'Request a reset code' : 'Set a new password';
-  return <main className="sign-in">
-    <section className="panel auth-panel" aria-labelledby="auth-heading">
-      <div className="brand-mark" aria-hidden="true">SG</div>
-      <p className="store-name">Shree Ganesh Prasad Traders</p>
-      <h1 id="auth-heading">{heading}</h1>
+  const heading = step === 'login' ? adminOnly ? 'Store Admin sign in' : 'Workspace sign in' : step === 'request' ? 'Request a reset code' : 'Set a new password';
+  const content = <>
+      {!recovery && <StoreLogo />}
+      {recovery ? <h2>{heading}</h2> : <h1 id="auth-heading">{heading}</h1>}
+      {step === 'login' && notice && <p role="status">{notice}</p>}
       <form key={step} onSubmit={submit} className="form">
         <label>Email <input type="email" name="email" autoComplete="username" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        {step === 'reset' && <label>Six-digit code <input name="code" pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" required /></label>}
+        {step === 'reset' && <label>Six-digit code <input name="code" pattern="[0-9]{6}" maxLength={6} inputMode="numeric" autoComplete="one-time-code" required /></label>}
         {step !== 'request' && <label>{step === 'login' ? 'Password' : 'New password'} <input type="password" name="password" autoComplete={step === 'login' ? 'current-password' : 'new-password'} required minLength={step === 'reset' ? 12 : 1} maxLength={128} /></label>}
         {step === 'reset' && <label>Confirm password <input type="password" name="confirm" autoComplete="new-password" required minLength={12} maxLength={128} /></label>}
         {error && <p className="error" role="alert">{error}</p>}
@@ -65,8 +70,10 @@ export function AdminAccess({ onLogin }: { onLogin: (email: string) => void }) {
       </form>
       {step === 'login'
         ? <button className="text-button" onClick={() => changeStep('request')}>Forgot password?</button>
-        : <button className="text-button" onClick={() => changeStep('login')}>Back to sign in</button>}
+        : <button className="text-button" disabled={pending} onClick={() => recovery ? onCancel?.() : changeStep('login')}>
+            {recovery ? 'Back to unlock' : 'Back to sign in'}</button>}
       {step === 'reset' && <button className="text-button" onClick={() => changeStep('request')}>Request another code</button>}
-    </section>
-  </main>;
+  </>;
+  return recovery ? <div>{content}</div>
+    : <main className="sign-in"><section className="panel auth-panel" aria-labelledby="auth-heading">{content}</section></main>;
 }
